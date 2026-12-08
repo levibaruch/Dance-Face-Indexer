@@ -1,0 +1,21 @@
+# Local PostgreSQL + pgvector with the indexer's tables, for the demo and the tests.
+#   docker compose up -d
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: photodb
+      POSTGRES_USER: photouser
+      POSTGRES_PASSWORD: demo
+    ports:
+      - "127.0.0.1:5544:5432"  # not 5433: that is the production tunnel port
+    volumes:
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/create-test-database.sql:/docker-entrypoint-initdb.d/02-create-test-database.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:  # ready once the test database exists, so run_tests.sh can wait for it
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "photouser", "-d", "photodb_test"]
+      interval: 1s
+      retries: 30
+volumes:
+  pgdata:

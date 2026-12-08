@@ -1,0 +1,21 @@
+# Python and tools
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+dist/
+build/
+*.egg-info/
+.DS_Store
+.env
+
+# Local settings (holds your own library path)
+/indexer.toml
+
+# Demo photos: only the sample is committed; photos you add stay local
+demo/photos/*
+!demo/photos/.gitkeep
+!demo/photos/sample-group.jpg
+drafts/

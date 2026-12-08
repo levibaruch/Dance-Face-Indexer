@@ -1,0 +1,56 @@
+[project]
+name = "dance-face-indexer"
+version = "1.0.0"
+description = "Finds the faces in a photo library and stores them in the Dance-Face database."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Levi Baruch" }]
+requires-python = "==3.11.*"
+# The face stack is pinned to the versions the Dance-Face server runs: selfie
+# embeddings (server) and photo embeddings (here) only compare when both use
+# the same model code. The shared constants are in src/dance_face_indexer/contract.py.
+dependencies = [
+    "insightface==0.7.3",
+    "onnxruntime==1.19.2",               # runs on CoreML on Apple Silicon, CPU elsewhere
+    "numpy==1.26.4",
+    "Pillow==13.0.0",
+    "opencv-python-headless==4.10.0.84", # imported by insightface, not declared by it
+    "scikit-learn==1.5.2",               # insightface dependency, pinned like the server
+    "setuptools==84.1.0",                # pinned to a patched version, like the server
+    "psycopg2-binary==2.9.10",
+]
+
+[project.scripts]
+dance-face-indexer = "dance_face_indexer.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=7.0",
+    "ruff==0.15.12",
+    "scikit-image==0.26.0",  # the public-domain test photo for tests/model (also an insightface dependency)
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dance_face_indexer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["model: runs the real face model (downloads ~350 MB once); skipped with --no-model"]
+# insightface 0.7.3 calls a deprecated scikit-image function; face_model.py hides it too.
+filterwarnings = ["ignore:`estimate` is deprecated:FutureWarning"]
+
+# Coverage: ./run_tests.sh fails when the tests run less than fail_under percent of the code.
+[tool.coverage.run]
+source = ["dance_face_indexer"]
+omit = ["*/__main__.py"]  # two lines; tested by running `python -m` in a subprocess
+
+[tool.coverage.report]
+fail_under = 95
+skip_covered = true
+show_missing = true

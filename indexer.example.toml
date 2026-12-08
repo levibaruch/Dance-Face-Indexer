@@ -1,0 +1,22 @@
+# Copy to indexer.toml and adjust. Every key is optional; shown are the defaults.
+# The database password is read from the DANCE_FACE_DB_PASSWORD environment variable.
+
+[library]
+root = "~/Photos/dance-events"       # local photo folder (required for index, prune, backfill)
+server_root = "/app/data/photos"     # the same folder as the server container sees it
+
+[database]
+host = "localhost"                   # through an SSH tunnel in production
+port = 5433
+name = "photodb"
+user = "photouser"
+
+[model]
+dir = "~/.insightface"               # InsightFace downloads antelopev2 here on first use
+
+[indexing]
+workers = "auto"                     # or a number; "auto" sizes the pool to the job
+max_auto_workers = 8                 # each worker holds its own model (~1 GB)
+photos_per_worker = 1000             # "auto" adds a worker per this many photos
+commit_batch = 50                    # photos per database transaction
+same_face_min_iou = 0.5              # box overlap above which a re-detected face is the same face

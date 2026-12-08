@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dance-Face index</title>
+<style>
+  /* A light table with contact prints on it: each photo sits in a dark film
+     frame, the face boxes are drawn on top like grease-pencil marks. */
+  :root {
+    --table: #e9eeec;
+    --table-edge: #d5dcd9;
+    --ink: #1b1f1e;
+    --muted: #616a67;
+    --film: #262322;
+    --film-text: #c9c2b4;
+    --pencil: #d42a32;
+    --pinned: #1d5fc4;
+    --warn: #9a5b00;
+    --sans: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+    --condensed: "Avenir Next Condensed", "Arial Narrow", var(--sans);
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--table); color: var(--ink); font: 15px/1.45 var(--sans); }
+  body { margin: 0; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--pinned); outline-offset: 2px; }
+
+  header {
+    position: sticky; top: 0; z-index: 2;
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 28px;
+    padding: 18px 28px 14px;
+    background: color-mix(in srgb, var(--table) 92%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--table-edge);
+  }
+  h1 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+  .counts { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .counts button {
+    border: 0; background: none; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+    color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .counts button strong { color: var(--ink); font-weight: 600; }
+  .counts button:hover { background: var(--table-edge); }
+  .counts button[aria-pressed="true"] { background: var(--ink); color: var(--table); }
+  .counts button[aria-pressed="true"] strong { color: #fff; }
+  .counts .faces { padding: 4px 10px; color: var(--muted); }
+  .counts .faces strong { color: var(--pencil); font-weight: 600; }
+  .tools { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; align-items: center; }
+  .tools input[type=search], .tools select {
+    height: 34px; padding: 0 10px; border: 1px solid var(--table-edge); border-radius: 6px; background: #f7f9f8;
+  }
+  .tools input[type=search] { width: 220px; }
+  .tools label { display: flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; }
+
+  main { padding: 22px 28px 60px; }
+  .result { margin: 0 0 16px; color: var(--muted); }
+  .sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px 18px; }
+
+  .frame {
+    display: block; width: 100%; padding: 7px 7px 0; border: 0; border-radius: 2px; text-align: left;
+    background: var(--film); color: var(--film-text); cursor: zoom-in;
+  }
+  .frame .print { position: relative; aspect-ratio: 3 / 2; background: #11100f; overflow: hidden; }
+  .frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .frame .note {
+    position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center;
+    color: var(--film-text); font-size: 13px;
+  }
+  .frame.pending img { filter: grayscale(1) brightness(.7); }
+  .frame .edge {
+    display: flex; justify-content: space-between; gap: 8px; padding: 5px 2px 6px;
+    font: 500 12.5px/1.3 var(--condensed); letter-spacing: .02em; font-variant-numeric: tabular-nums;
+  }
+  .frame .edge span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .frame .edge .n { color: #fff; }
+  .frame .edge .n.none { color: var(--film-text); opacity: .6; }
+  .frame .status { color: #f0b860; }
+  .caption { padding: 6px 2px 0; font-size: 13px; color: var(--muted); line-height: 1.35; }
+  .caption .who { color: var(--ink); }
+  .caption .err { color: var(--warn); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+  /* Face boxes: an SVG in the photo's own pixel space, laid exactly over the image. */
+  svg.marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  svg.marks rect { fill: none; stroke: var(--pencil); stroke-width: 2.25; vector-effect: non-scaling-stroke; }
+  svg.marks rect.pinned { stroke: var(--pinned); stroke-width: 3; }
+  svg.marks rect.rejected { stroke-dasharray: 4 3; opacity: .75; }
+  svg.marks rect.hot { stroke-width: 4; }
+  body.no-marks svg.marks { display: none; }
+
+  .more { display: block; margin: 30px auto 0; padding: 9px 18px; border: 1px solid var(--ink); border-radius: 6px; background: none; cursor: pointer; }
+  .more[hidden] { display: none; }
+  .empty { max-width: 52ch; margin: 12vh auto; text-align: center; color: var(--muted); }
+  .empty h2 { color: var(--ink); font-size: 19px; font-weight: 600; margin: 0 0 6px; }
+  .empty code { background: var(--table-edge); padding: 1px 6px; border-radius: 4px; }
+
+  /* The loupe: one photo large, its faces listed beside it. */
+  dialog {
+    width: min(1400px, 96vw); height: min(900px, 94vh); max-width: none; max-height: none;
+    padding: 0; border: 0; border-radius: 4px; background: var(--film); color: var(--film-text);
+  }
+  dialog::backdrop { background: rgb(20 22 21 / .72); }
+  dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+  .loupe { position: relative; display: grid; place-items: center; padding: 18px; min-width: 0; min-height: 0; }
+  .loupe .print { position: relative; max-width: 100%; max-height: 100%; }
+  .loupe img { display: block; max-width: 100%; max-height: calc(min(900px, 94vh) - 36px); }
+  .side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid #3a3634; }
+  .side .head { padding: 16px 18px 12px; border-bottom: 1px solid #3a3634; }
+  .side h2 { margin: 0 0 4px; color: #fff; font-size: 16px; font-weight: 600; word-break: break-all; }
+  .side dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 10px 0 0; font-size: 13px; }
+  .side dt { color: #8f887d; }
+  .side dd { margin: 0; color: var(--film-text); word-break: break-word; }
+  .side dd.err { color: #f0b860; }
+  .facelist { flex: 1; overflow: auto; margin: 0; padding: 8px 10px 14px; list-style: none; }
+  .facelist li { display: flex; gap: 12px; align-items: center; padding: 6px 8px; border-radius: 4px; }
+  .facelist li:hover, .facelist li.hot { background: #34302e; }
+  .crop { flex: none; width: 58px; height: 58px; border-radius: 3px; background-color: #11100f; background-repeat: no-repeat;
+          box-shadow: inset 0 0 0 2px var(--pencil); }
+  .crop.pinned { box-shadow: inset 0 0 0 2px var(--pinned); }
+  .facelist .meta { font-size: 13px; line-height: 1.4; }
+  .facelist .meta b { color: #fff; font-weight: 600; }
+  .side .foot { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #3a3634; }
+  .side .foot button { flex: 1; padding: 7px; border: 1px solid #4a4542; border-radius: 4px; background: none; cursor: pointer; }
+  .side .foot button:hover { background: #34302e; }
+  .keys { padding: 0 18px 12px; font-size: 12px; color: #8f887d; }
+
+  @media (max-width: 760px) {
+    header, main { padding-left: 14px; padding-right: 14px; }
+    .tools { margin-left: 0; }
+    .sheet { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 10px; }
+    dialog[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); }
+    .keys { display: none; }
+    .loupe img { max-height: 52vh; }
+    .side { border-left: 0; border-top: 1px solid #3a3634; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .frame { transition: transform .12s ease-out; }
+    .frame:hover { transform: translateY(-2px); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dance-Face index</h1>
+  <ul class="counts" id="counts" aria-label="Filter by status"></ul>
+  <div class="tools">
+    <input type="search" id="q" placeholder="Search file or folder" aria-label="Search file or folder">
+    <select id="photographer" aria-label="Photographer"><option value="*">Every photographer</option></select>
+    <label><input type="checkbox" id="marks" checked> Face boxes</label>
+  </div>
+</header>
+<main>
+  <p class="result" id="result" aria-live="polite"></p>
+  <div class="sheet" id="sheet"></div>
+  <button class="more" id="more" hidden>Show more photos</button>
+  <div id="sentinel"></div>
+</main>
+
+<dialog id="dialog" aria-label="Photo">
+  <div class="loupe"><div class="print" id="loupe"></div></div>
+  <div class="side">
+    <div class="head" id="info"></div>
+    <ul class="facelist" id="facelist"></ul>
+    <p class="keys">← → previous and next photo, B face boxes, Esc close</p>
+    <div class="foot">
+      <button id="prev">Previous</button><button id="next">Next</button><button id="close" autofocus>Close</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter((c) => c !== null && c !== undefined));
+  return node;
+};
+const SVG = "http://www.w3.org/2000/svg";
+const number = new Intl.NumberFormat();
+const STATUS_LABELS = { indexed: "indexed", pending: "waiting for detection", error: "failed" };
+
+const state = { status: "", photographer: "*", q: "", photos: [], total: 0, loading: false, open: -1 };
+
+/* ---------- header: counts that filter ---------- */
+async function loadSummary() {
+  const s = await (await fetch("/api/summary")).json();
+  const items = [
+    ["", s.photos, s.photos === 1 ? "photo" : "photos"],
+    ["indexed", s.statuses.indexed, "indexed"],
+    ["pending", s.statuses.pending, "pending"],
+    ["error", s.statuses.error, "failed"],
+  ];
+  $("counts").replaceChildren(
+    ...items.filter(([key, n]) => key === "" || n > 0).map(([key, n, label]) => {
+      const button = el("button", { type: "button", onclick: () => setFilter({ status: key }) },
+        el("strong", { textContent: number.format(n) }), " " + label);
+      button.dataset.status = key;
+      return el("li", {}, button);
+    }),
+    el("li", { className: "faces" }, el("strong", { textContent: number.format(s.faces) }), " faces found"),
+  );
+  markStatus();
+  const select = $("photographer");
+  select.replaceChildren(el("option", { value: "*", textContent: "Every photographer" }),
+    ...s.photographers.map((p) => el("option", { value: p.name,
+      textContent: `${photographerName(p.name)} (${number.format(p.photos)})` })));
+  select.value = state.photographer;
+  return s;
+}
+function markStatus() {
+  for (const b of $("counts").querySelectorAll("button")) {
+    b.setAttribute("aria-pressed", String(b.dataset.status === state.status));
+  }
+}
+
+/* ---------- the sheet ---------- */
+function query(offset) {
+  const p = new URLSearchParams({ offset });
+  if (state.status) p.set("status", state.status);
+  if (state.photographer !== "*") p.set("photographer", state.photographer);
+  if (state.q) p.set("q", state.q);
+  return "/api/photos?" + p;
+}
+
+async function loadMore() {
+  if (state.loading || (state.photos.length && state.photos.length >= state.total)) return;
+  state.loading = true;
+  const asked = query(state.photos.length);
+  const page = await (await fetch(asked)).json();
+  state.loading = false;
+  if (asked !== query(state.photos.length)) return;  // the filters changed meanwhile
+  state.total = page.total;
+  const first = state.photos.length;
+  state.photos.push(...page.photos);
+  $("sheet").append(...page.photos.map((photo, i) => frame(photo, first + i)));
+  render();
+}
+
+function render() {
+  const shown = state.photos.length;
+  $("result").textContent = state.total === 0 ? "" :
+    `${number.format(state.total)} photo${state.total === 1 ? "" : "s"}` +
+    (shown < state.total ? `, showing ${number.format(shown)}` : "");
+  $("more").hidden = shown >= state.total;
+  const empty = document.querySelector(".empty");
+  if (empty) empty.remove();
+  if (state.total === 0) $("sheet").after(emptyState());
+}
+
+function emptyState() {
+  const filtered = state.status || state.photographer !== "*" || state.q;
+  if (filtered) {
+    return el("div", { className: "empty" }, el("h2", { textContent: "No photos match these filters" }),
+      el("button", { className: "more", textContent: "Clear filters",
+        onclick: () => { $("q").value = ""; setFilter({ status: "", photographer: "*", q: "" }); } }));
+  }
+  return el("div", { className: "empty" }, el("h2", { textContent: "No photos in the database yet" }),
+    el("p", {}, "Run ", el("code", { textContent: "dance-face-indexer index" }),
+      " and they appear here. This page refreshes its counts when you come back to it."));
+}
+
+function marks(photo, hotFace) {
+  if (!photo.width || !photo.faces.length) return null;
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", "marks");
+  svg.setAttribute("viewBox", `0 0 ${photo.width} ${photo.height}`);
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  for (const f of photo.faces) {
+    if (f.x === null) continue;  // a manual link: a person, but no box
+    const r = document.createElementNS(SVG, "rect");
+    const pad = Math.max(f.w, f.h) * 0.08;  // drawn a little outside the face, as you would by hand
+    r.setAttribute("x", f.x - pad); r.setAttribute("y", f.y - pad);
+    r.setAttribute("width", f.w + 2 * pad); r.setAttribute("height", f.h + 2 * pad);
+    r.setAttribute("rx", Math.max(f.w, f.h) * 0.12);
+    r.setAttribute("class", [f.pinned && "pinned", f.rejected && "rejected", f.id === hotFace && "hot"].filter(Boolean).join(" "));
+    r.dataset.face = f.id;
+    svg.append(r);
+  }
+  return svg;
+}
+
+function frame(photo, index) {
+  const print = el("div", { className: "print" });
+  if (photo.width) {
+    print.append(el("img", { src: `/image/${photo.id}/thumb`, alt: photo.filename, loading: "lazy", decoding: "async" }));
+    const m = marks(photo);
+    if (m) print.append(m);
+  } else {
+    print.append(el("div", { className: "note", textContent: "File not found in the library on this disk" }));
+  }
+  const faces = photo.status === "indexed"
+    ? el("span", { className: "n" + (photo.face_count ? "" : " none"),
+        textContent: photo.face_count === 1 ? "1 face" : `${photo.face_count} faces` })
+    : el("span", { className: "status", textContent: STATUS_LABELS[photo.status] || photo.status });
+  const button = el("button", { type: "button", className: `frame ${photo.status}`, onclick: () => openPhoto(index),
+      title: photo.filename },  // filename already starts with the folder
+    print, el("div", { className: "edge" }, el("span", { textContent: photo.filename }), faces));
+  const caption = el("div", { className: "caption" },
+    el("div", {}, el("span", { className: "who", textContent: photographerName(photo.photographer) }),
+      photo.captured ? ", " + formatDate(photo.captured) : ""),
+    photo.error ? el("div", { className: "err", textContent: photo.error }) : null);
+  return el("div", {}, button, caption);
+}
+
+function photographerName(name) {
+  if (name === "Unknown") return "No photographer in the file";  // read, but the metadata names nobody
+  return name || "Photographer not read yet";
+}
+
+function formatDate(iso) {
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function setFilter(change) {
+  Object.assign(state, change);
+  state.photos = []; state.total = 0;
+  $("sheet").replaceChildren();
+  markStatus();
+  const p = new URLSearchParams();
+  if (state.status) p.set("status", state.status);
+  if (state.photographer !== "*") p.set("photographer", state.photographer);
+  if (state.q) p.set("q", state.q);
+  history.replaceState(null, "", p.toString() ? "?" + p : location.pathname);
+  loadMore();
+}
+
+/* ---------- the loupe ---------- */
+function openPhoto(index) {
+  const photo = state.photos[index];
+  if (!photo) return;
+  state.open = index;
+  const print = $("loupe");
+  print.replaceChildren();
+  if (photo.width) {
+    print.append(el("img", { src: `/image/${photo.id}/large`, alt: photo.filename }));
+    const m = marks(photo);
+    if (m) print.append(m);
+  } else {
+    print.append(el("p", { textContent: "This photo's file is not in the library on this disk." }));
+  }
+
+  const rows = [
+    ["Folder", photo.folder || "(library root)"],
+    ["Photographer", photographerName(photo.photographer)],
+    ["Taken", photo.captured ? new Date(photo.captured).toLocaleString() : "unknown"],
+    ["Status", STATUS_LABELS[photo.status] || photo.status],
+    ["Size", photo.width ? `${photo.width} × ${photo.height} px` : "unknown"],
+    ["Photo id", String(photo.id)],
+  ];
+  $("info").replaceChildren(el("h2", { textContent: photo.filename }),
+    el("dl", {}, ...rows.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]),
+      ...(photo.error ? [el("dt", { textContent: "Error" }), el("dd", { className: "err", textContent: photo.error })] : [])));
+
+  const list = $("facelist");
+  list.replaceChildren(...(photo.faces.length ? photo.faces.map((f, i) => faceRow(photo, f, i)) :
+    [el("li", { textContent: photo.status === "indexed" ? "No faces found in this photo." : "Faces are not detected yet." })]));
+  $("prev").disabled = index === 0;
+  $("next").disabled = index >= state.total - 1;
+  if (!$("dialog").open) $("dialog").showModal();
+  if (index >= state.photos.length - 3) loadMore();
+}
+
+function faceRow(photo, f, i) {
+  const crop = el("div", { className: "crop" + (f.pinned ? " pinned" : "") });
+  if (f.x !== null && photo.width) {
+    // Show the face by positioning the thumbnail as a background, scaled so the box fills the square.
+    const side = Math.max(f.w, f.h) * 1.3, scale = 58 / side;
+    const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+    crop.style.backgroundImage = `url(/image/${photo.id}/large)`;
+    crop.style.backgroundSize = `${photo.width * scale}px ${photo.height * scale}px`;
+    crop.style.backgroundPosition = `${29 - cx * scale}px ${29 - cy * scale}px`;
+  }
+  const notes = [];
+  if (f.manual) notes.push("linked by hand, no box");
+  if (f.pinned) notes.push("confirmed: “this is me”");
+  if (f.rejected) notes.push("rejected: “not me”");
+  const li = el("li", {}, crop, el("div", { className: "meta" },
+    el("b", { textContent: `Face ${i + 1}` }),
+    el("div", { textContent: f.manual ? "" : `sharpness ${f.sharpness ?? "?"}, ${f.w} × ${f.h} px` }),
+    f.cluster !== null ? el("div", { textContent: `person #${f.cluster}` }) : null,
+    notes.length ? el("div", { textContent: notes.join(", ") }) : null));
+  li.onmouseenter = () => highlight(f.id, true);
+  li.onmouseleave = () => highlight(f.id, false);
+  return li;
+}
+
+function highlight(faceId, on) {
+  const r = $("loupe").querySelector(`rect[data-face="${faceId}"]`);
+  if (r) r.classList.toggle("hot", on);
+}
+
+function step(delta) {
+  const next = state.open + delta;
+  if (next >= 0 && next < state.photos.length) openPhoto(next);
+}
+
+/* ---------- wiring ---------- */
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+$("close").onclick = () => $("dialog").close();
+$("dialog").addEventListener("click", (e) => { if (e.target === $("dialog")) $("dialog").close(); });
+$("more").onclick = loadMore;
+$("marks").onchange = (e) => document.body.classList.toggle("no-marks", !e.target.checked);
+$("photographer").onchange = (e) => setFilter({ photographer: e.target.value });
+let typing;
+$("q").oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => setFilter({ q: e.target.value.trim() }), 250); };
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "b" || e.key === "B") $("marks").click();
+  else if ($("dialog").open && e.key === "ArrowLeft") step(-1);
+  else if ($("dialog").open && e.key === "ArrowRight") step(1);
+});
+new IntersectionObserver((entries) => {
+  if (entries[0].isIntersecting && state.photos.length) loadMore();
+}, { rootMargin: "800px" }).observe($("sentinel"));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) loadSummary(); });
+
+const start = new URLSearchParams(location.search);
+state.status = start.get("status") || "";
+state.photographer = start.has("photographer") ? start.get("photographer") : "*";
+state.q = start.get("q") || "";
+$("q").value = state.q;
+loadSummary().then(() => loadMore());
+</script>
+</body>
+</html>

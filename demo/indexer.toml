@@ -1,0 +1,9 @@
+# Settings for the local demo: the database from docker-compose.yml and the
+# photos in demo/photos (one sample; add your own). From the repository root:
+#   DANCE_FACE_DB_PASSWORD=demo uv run dance-face-indexer --config demo/indexer.toml index
+
+[library]
+root = "photos"  # relative to this file
+
+[database]
+port = 5544  # the docker-compose database, not the production tunnel

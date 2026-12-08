@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Blocks a commit that contains a secret (password, key, token), before it
+# reaches the git history, where removing it is hard.
+#
+# Enable once per clone:   git config core.hooksPath scripts/git-hooks
+set -euo pipefail
+
+if command -v gitleaks >/dev/null; then
+  exec gitleaks git "$(git rev-parse --show-toplevel)" --pre-commit --staged --redact --no-banner
+fi
+echo "pre-commit: gitleaks not installed (brew install gitleaks); secret scan skipped." >&2

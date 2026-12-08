@@ -1,0 +1,46 @@
+name: checks
+
+# Runs ./run_tests.sh, the same script as locally, so CI and a local run
+# cannot disagree: lockfile, lint, secret scan (full history), dependency
+# audit, and every test with the coverage minimum.
+#
+# Also weekly: new vulnerabilities are published for versions already pinned,
+# even when the code has not changed.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"  # Mondays 06:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Full history, so the secret scan sees every commit.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.9.12"
+          enable-cache: true
+
+      # The face model for tests/model (~350 MB): downloaded on the first run, then cached.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.insightface/models/antelopev2
+          key: antelopev2-insightface-0.7.3  # gitleaks:allow  (a cache name, not a secret)
+
+      # Docker is preinstalled on the runner: the script starts the test
+      # database with docker compose and runs gitleaks from its pinned image.
+      - name: All checks
+        run: ./run_tests.sh
